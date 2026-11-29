@@ -13,6 +13,8 @@ from starlette.concurrency import run_in_threadpool
 from app.crud import deletion_audit as crud
 from app.security.session_cookie import SESSION_COOKIE
 
+from urllib.parse import unquote
+
 # AI was used to assist in building this module
 
 
@@ -32,6 +34,9 @@ async def deletion_audit_middleware(request: Request, call_next):
         client_ip=request.client.host if request.client else None,
     )
 
+    raw_label = request.headers.get("X-EHR-Delete-Label")
+    label = unquote(raw_label)[:1000] if raw_label else None
+
     try:
         response = await call_next(request)
     except Exception as exc:
@@ -40,7 +45,7 @@ async def deletion_audit_middleware(request: Request, call_next):
             **fields,
             outcome="error",
             status_code=500,
-            details=type(exc).__name__,
+            details=f"{label}; {type(exc).__name__}" if label else type(exc).__name__,
         )
         raise
 
@@ -49,5 +54,6 @@ async def deletion_audit_middleware(request: Request, call_next):
         **fields,
         outcome=crud.outcome_for_status(response.status_code),
         status_code=response.status_code,
+        details=label,
     )
     return response
