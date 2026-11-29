@@ -1,5 +1,9 @@
 import { deletionAuditApi } from "../api/deletionAudit";
 
+// Labels of confirmed deletes, keyed by API path; apiFetch sends the label
+// with the DELETE so the deletion log maintans the object details.
+export const pendingDeleteLabels = new Map<string, string>();
+
 /**
  * Asks the user to confirm a deletion. Returns true to go ahead.
  *
@@ -14,7 +18,9 @@ export function confirmDelete(
 ): boolean {
   const confirmed = window.confirm(message);
 
-  if (!confirmed) {
+  if (confirmed) {
+    pendingDeleteLabels.set(path, label);
+  } else{ 
     deletionAuditApi.logCancelled(path, label).catch(() => {
       // Ignore: the backend may be unreachable; don't bother the user
     });

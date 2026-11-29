@@ -1,3 +1,5 @@
+import { pendingDeleteLabels } from "../components/confirmDelete";
+
 export const API_URL =
   import.meta.env.VITE_API_URL || "http://localhost:8000";
 
@@ -25,6 +27,14 @@ export async function apiFetch<T>(
 
   if (["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
     headers.set("X-EHR-Request", "1");
+  }
+
+  if (method === "DELETE"){
+    const label = pendingDeleteLabels.get(path);
+    if (label){
+      pendingDeleteLabels.delete(path);
+      headers.set("X-EHR-Delete-Label", encodeURIComponent(label));
+    }
   }
 
   const res = await fetch(`${API_URL}${path}`, {
