@@ -1038,3 +1038,41 @@ textarea.ui-input {
     align-items: flex-start;
   }
 }
+
+/* Delete Confirmation Dialog */
+
+.delete-confirm-dialog {
+  width: min(420px, calc(100% - 32px));
+  max-width: 420px;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.2);
+}
+
+.delete-confirm-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.delete-confirm-content {
+  padding: 24px;
+}
+
+.delete-confirm-content h2 {
+  margin: 0 0 12px;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.delete-confirm-content p {
+  margin: 0 0 24px;
+  line-height: 1.5;
+}
+
+.delete-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}
