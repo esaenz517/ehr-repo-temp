@@ -109,12 +109,12 @@ def test_appointments_billing_and_insurance(admin, instructor, patient):
     pid = patient["patient_id"]
     provider_id = instructor.get("/providers").json()[0]["provider_id"]
 
-    appointment = admin.post(f"/patients/{pid}/appointments", json={
+    # Instructors can create, reschedule and delete appointments (appointment.create/update/delete)
+    appointment = instructor.post(f"/patients/{pid}/appointments", json={
         "provider_id": provider_id, "appointment_datetime": "2026-12-03T09:00:00", "location": "Clinic A",
     })
     assert appointment.status_code == 201, appointment.text
     appointment_id = appointment.json()["appointment_id"]
-    # Instructors can reschedule and delete appointments (appointment.update/delete)
     moved = instructor.put(f"/patients/{pid}/appointments/{appointment_id}", json={
         "provider_id": provider_id, "appointment_datetime": "2026-12-04T09:00:00", "location": "Clinic B", "status": "scheduled",
     })
