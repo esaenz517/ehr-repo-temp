@@ -40,3 +40,26 @@ BEGIN
     END IF;
 END
 $seed$;
+
+-- MORE PATIENTS: added by Mrn, with their provider looked up by email
+--   MRN000007 heart failure (nursing and occupational therapy cases)
+--   MRN000008 knee injury (physical therapy case)
+--   MRN000009 low mood (interprofessional case)
+--   MRN000010 pneumonia while on warfarin (pharmacy case)
+--   MRN000011 child with ear pain (nursing case)
+--   MRN000012 walk-in registered at the front desk today, with almost no chart yet
+INSERT INTO dbo.Patients (Mrn, FirstName, MiddleName, LastName, PreferredName, DateOfBirth, GenderAtBirth, GenderIdentity, Pronouns, Status, ProviderId)
+SELECT v.Mrn, v.FirstName, v.MiddleName, v.LastName, v.PreferredName, v.DateOfBirth::date,
+       v.GenderAtBirth, v.GenderIdentity, v.Pronouns, v.Status, pr.ProviderId
+FROM (
+    VALUES
+        (1, 'MRN000007', 'Carmen',   'Lucia',    'Rodriguez', NULL,    '1958-02-11', 'Female', 'Woman', 'she/her', 'inpatient',  'carlos.ramirez@clinic.example'),
+        (2, 'MRN000008', 'Ethan',    'Cole',     'Walker',    NULL,    '2003-08-30', 'Male',   'Man',   'he/him',  'outpatient', 'ahmed.hassan@clinic.example'),
+        (3, 'MRN000009', 'Linh',     'Thi',      'Tran',      NULL,    '1997-12-05', 'Female', 'Woman', 'she/her', 'outpatient', 'olivia.grant@clinic.example'),
+        (4, 'MRN000010', 'Roberto',  'Luis',     'Hernandez', 'Beto',  '1950-06-17', 'Male',   'Man',   'he/him',  'inpatient',  'grace.kim@clinic.example'),
+        (5, 'MRN000011', 'Isabella', 'Marie',    'Flores',    'Bella', '2015-04-22', 'Female', 'Woman', 'she/her', 'outpatient', 'priya.rao@clinic.example'),
+        (6, 'MRN000012', 'Kevin',    'Chukwuma', 'Okafor',    NULL,    '1987-10-09', 'Male',   'Man',   'he/him',  'outpatient', 'carlos.ramirez@clinic.example')
+) AS v (Seq, Mrn, FirstName, MiddleName, LastName, PreferredName, DateOfBirth, GenderAtBirth, GenderIdentity, Pronouns, Status, ProviderEmail)
+LEFT JOIN dbo.Providers pr ON pr.Email = v.ProviderEmail
+WHERE NOT EXISTS (SELECT 1 FROM dbo.Patients p WHERE p.Mrn = v.Mrn)
+ORDER BY v.Seq;

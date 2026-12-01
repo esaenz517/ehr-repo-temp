@@ -21,3 +21,16 @@ BEGIN
     END IF;
 END
 $seed$;
+
+-- MORE ROOMS: added by room number
+INSERT INTO dbo.Rooms (RoomNumber, Unit, Status)
+SELECT v.RoomNumber, v.Unit, 'available'
+FROM (
+    VALUES
+        (106, 'General'),
+        (107, 'General'),
+        (200, 'Rehabilitation'),
+        (201, 'Rehabilitation')
+) AS v (RoomNumber, Unit)
+WHERE NOT EXISTS (SELECT 1 FROM dbo.Rooms r WHERE r.RoomNumber = v.RoomNumber)
+ORDER BY v.RoomNumber;

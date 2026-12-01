@@ -66,3 +66,23 @@ WHERE NOT EXISTS (
       AND x.Term = c.Term AND x.TermYear = c.TermYear
 );
 GO
+
+-- PAST AND UPCOMING OFFERINGS: past terms are inactive (hidden from the student dropdown);
+-- Spring 2027 is open so instructors can plan next term's cases.
+INSERT INTO dbo.Courses (SubjectCode, CourseNumber, Title, Term, TermYear, DepartmentId, IsActive)
+SELECT c.SubjectCode, c.CourseNumber, c.Title, c.Term, c.TermYear, d.DepartmentId, c.IsActive
+FROM (
+    VALUES
+        (1, N'NURS', N'3310', N'Adult Health Nursing I',     N'Fall',   2025, 0),
+        (2, N'IHS',  N'5100', N'Interprofessional Case Lab', N'Spring', 2026, 0),
+        (3, N'NURS', N'3320', N'Adult Health Nursing II',    N'Spring', 2027, 1),
+        (4, N'PT',   N'6220', N'Neurologic Rehabilitation',  N'Spring', 2027, 1)
+) AS c (Seq, SubjectCode, CourseNumber, Title, Term, TermYear, IsActive)
+JOIN dbo.Departments d ON d.Code = c.SubjectCode
+WHERE NOT EXISTS (
+    SELECT 1 FROM dbo.Courses x
+    WHERE x.SubjectCode = c.SubjectCode AND x.CourseNumber = c.CourseNumber
+      AND x.Term = c.Term AND x.TermYear = c.TermYear
+)
+ORDER BY c.Seq;
+GO

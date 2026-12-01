@@ -24,3 +24,17 @@ BEGIN
         (105, 'Pediatrics', 'available');
 END
 GO
+
+-- MORE ROOMS: added by room number
+INSERT INTO dbo.Rooms (RoomNumber, Unit, Status)
+SELECT v.RoomNumber, v.Unit, 'available'
+FROM (
+    VALUES
+        (106, N'General'),
+        (107, N'General'),
+        (200, N'Rehabilitation'),
+        (201, N'Rehabilitation')
+) AS v (RoomNumber, Unit)
+WHERE NOT EXISTS (SELECT 1 FROM dbo.Rooms r WHERE r.RoomNumber = v.RoomNumber)
+ORDER BY v.RoomNumber;
+GO

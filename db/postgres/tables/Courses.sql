@@ -36,3 +36,18 @@ FROM (
 JOIN dbo.Departments d ON d.Code = c.SubjectCode
 ORDER BY c.Seq
 ON CONFLICT ON CONSTRAINT UQ_Courses_Offering DO NOTHING;
+
+-- PAST AND UPCOMING OFFERINGS: past terms are inactive (hidden from the student dropdown);
+-- Spring 2027 is open so instructors can plan next term's cases.
+INSERT INTO dbo.Courses (SubjectCode, CourseNumber, Title, Term, TermYear, DepartmentId, IsActive)
+SELECT c.SubjectCode, c.CourseNumber, c.Title, c.Term, c.TermYear, d.DepartmentId, c.IsActive
+FROM (
+    VALUES
+        (1, 'NURS', '3310', 'Adult Health Nursing I',     'Fall',   2025, FALSE),
+        (2, 'IHS',  '5100', 'Interprofessional Case Lab', 'Spring', 2026, FALSE),
+        (3, 'NURS', '3320', 'Adult Health Nursing II',    'Spring', 2027, TRUE),
+        (4, 'PT',   '6220', 'Neurologic Rehabilitation',  'Spring', 2027, TRUE)
+) AS c (Seq, SubjectCode, CourseNumber, Title, Term, TermYear, IsActive)
+JOIN dbo.Departments d ON d.Code = c.SubjectCode
+ORDER BY c.Seq
+ON CONFLICT ON CONSTRAINT UQ_Courses_Offering DO NOTHING;

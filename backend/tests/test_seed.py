@@ -13,7 +13,7 @@ def test_every_demo_login_works(api, username):
 
 
 def test_every_student_login_has_an_assignment(api, admin):
-    for username in ("student", "emmanuel", "zachary", "jacob", "ana", "luis"):
+    for username in ("student", "emmanuel", "zachary", "jacob", "ana", "luis", "maya", "marcus"):
         client = sign_in(api, username)
         assert client.get(f"/assignments/student/{client.me['staffid']}").json(), username
 

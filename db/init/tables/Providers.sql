@@ -20,3 +20,17 @@ BEGIN
         ('Priya', 'Rao',     'Pediatrics',        '555-0103', 'priya.rao@clinic.example');
 END
 GO
+
+-- MORE PROVIDERS: added by email, so a database that already has the first three gets them too
+INSERT INTO dbo.Providers (FirstName, LastName, Specialty, Phone, Email)
+SELECT v.FirstName, v.LastName, v.Specialty, v.Phone, v.Email
+FROM (
+    VALUES
+        (1, N'Carlos', N'Ramirez', N'Family Medicine', N'555-0104', N'carlos.ramirez@clinic.example'),
+        (2, N'Olivia', N'Grant',   N'Psychiatry',      N'555-0105', N'olivia.grant@clinic.example'),
+        (3, N'Ahmed',  N'Hassan',  N'Orthopedics',     N'555-0106', N'ahmed.hassan@clinic.example'),
+        (4, N'Grace',  N'Kim',     N'Pulmonology',     N'555-0107', N'grace.kim@clinic.example')
+) AS v (Seq, FirstName, LastName, Specialty, Phone, Email)
+WHERE NOT EXISTS (SELECT 1 FROM dbo.Providers p WHERE p.Email = v.Email)
+ORDER BY v.Seq;
+GO

@@ -142,3 +142,118 @@ WHERE NOT EXISTS (
     WHERE x.PatientId = p.PatientId AND x.TestName = l.TestName AND x.CollectedAt = l.CollectedAt::timestamp
 )
 ORDER BY l.seq;
+
+-- ---------------------------------------------------------------------------
+-- MORE CHART DATA: the new patients (MRN000007-MRN000012) and follow-up readings
+-- for the first six. Separate statements in a fixed order, so the rows above keep their ids.
+-- MRN000012 registered at the front desk today: no history, allergies, vitals, or labs yet.
+-- ---------------------------------------------------------------------------
+
+INSERT INTO dbo.MedicalHistory (PatientId, Condition, DiagnosisDate, Notes)
+SELECT p.PatientId, h.Condition, h.DiagnosisDate::date, h.Notes
+FROM (
+    VALUES
+        (1,  'MRN000005', 'Diabetic foot ulcer',          '2026-09-12', 'Right plantar foot; admitted 2026-10-03 with spreading redness'),
+        (2,  'MRN000007', 'Heart failure (reduced EF)',   '2021-06-14', 'Ejection fraction 35% on last echo'),
+        (3,  'MRN000007', 'Hypertension',                 '2009-03-02', 'Takes lisinopril'),
+        (4,  'MRN000007', 'Type 2 diabetes',              '2014-11-20', 'Diet controlled'),
+        (5,  'MRN000008', 'Right ankle sprain',           '2021-04-10', 'High school soccer; healed without problems'),
+        (6,  'MRN000009', 'Iron deficiency anemia',       '2022-01-18', 'Took iron supplements for three months'),
+        (7,  'MRN000010', 'Atrial fibrillation',          '2018-07-09', 'On warfarin, INR goal 2 to 3'),
+        (8,  'MRN000010', 'High cholesterol',             '2012-05-30', 'Takes atorvastatin'),
+        (9,  'MRN000010', 'Benign prostatic hyperplasia', '2016-02-11', NULL),
+        (10, 'MRN000011', 'Recurrent ear infections',     '2018-01-05', 'Three ear infections before age 5')
+) AS h (Seq, Mrn, Condition, DiagnosisDate, Notes)
+JOIN dbo.Patients p ON p.Mrn = h.Mrn
+WHERE NOT EXISTS (
+    SELECT 1 FROM dbo.MedicalHistory x WHERE x.PatientId = p.PatientId AND x.Condition = h.Condition
+)
+ORDER BY h.Seq;
+
+INSERT INTO dbo.FamilyHistory (PatientId, Relationship, Condition, Notes)
+SELECT p.PatientId, f.Relationship, f.Condition, f.Notes
+FROM (
+    VALUES
+        (1,  'MRN000007', 'Mother',  'Heart failure',       'Died at age 74'),
+        (2,  'MRN000007', 'Father',  'Type 2 diabetes',     NULL),
+        (3,  'MRN000008', 'Father',  'Osteoarthritis',      'Knee replacement at 60'),
+        (4,  'MRN000008', 'Mother',  'Hypothyroidism',      NULL),
+        (5,  'MRN000009', 'Mother',  'Depression',          'Treated with medication'),
+        (6,  'MRN000009', 'Brother', 'Anxiety',             NULL),
+        (7,  'MRN000010', 'Father',  'Stroke',              'At age 72'),
+        (8,  'MRN000010', 'Sister',  'Atrial fibrillation', NULL),
+        (9,  'MRN000011', 'Mother',  'Asthma',              NULL),
+        (10, 'MRN000011', 'Father',  'Seasonal allergies',  NULL)
+) AS f (Seq, Mrn, Relationship, Condition, Notes)
+JOIN dbo.Patients p ON p.Mrn = f.Mrn
+WHERE NOT EXISTS (
+    SELECT 1 FROM dbo.FamilyHistory x
+    WHERE x.PatientId = p.PatientId AND x.Relationship = f.Relationship AND x.Condition = f.Condition
+)
+ORDER BY f.Seq;
+
+INSERT INTO dbo.PatientAllergies (PatientId, Substance, Reaction)
+SELECT p.PatientId, a.Substance, a.Reaction
+FROM (
+    VALUES
+        (1, 'MRN000007', 'Morphine',       'Itching'),
+        (2, 'MRN000008', 'Peanuts',        'Hives and lip swelling'),
+        (3, 'MRN000009', 'Erythromycin',   'Stomach cramps'),
+        (4, 'MRN000010', 'ACE inhibitors', 'Angioedema'),
+        (5, 'MRN000011', 'Amoxicillin',    'Hives')
+) AS a (Seq, Mrn, Substance, Reaction)
+JOIN dbo.Patients p ON p.Mrn = a.Mrn
+WHERE NOT EXISTS (
+    SELECT 1 FROM dbo.PatientAllergies x WHERE x.PatientId = p.PatientId AND x.Substance = a.Substance
+)
+ORDER BY a.Seq;
+
+-- Follow-up readings show a trend on the chart (e.g. MRN000007 after diuresis,
+-- MRN000010 after antibiotics)
+INSERT INTO dbo.PatientVitals
+    (PatientId, RecordedAt, BloodPressure, HeartRate, RespiratoryRate, TemperatureC, OxygenSaturation, HeightCm, WeightKg)
+SELECT p.PatientId, v.RecordedAt::timestamp, v.BloodPressure, v.HeartRate, v.RespiratoryRate, v.TemperatureC, v.OxygenSaturation, v.HeightCm, v.WeightKg
+FROM (
+    VALUES
+        (1,  'MRN000002', '2026-10-03T06:00:00', '116/74',  88, 18, 36.8, 98, 163, 84),
+        (2,  'MRN000005', '2026-10-05T07:00:00', '138/84',  86, 16, 37.2, 97, 180, 100.5),
+        (3,  'MRN000001', '2026-11-04T11:05:00', '142/90',  84, 16, 36.7, 98, 178, 91.5),
+        (4,  'MRN000008', '2026-11-09T09:00:00', '118/72',  64, 14, 36.6, 99, 183, 79),
+        (5,  'MRN000011', '2026-11-12T16:00:00', '108/66', 118, 22, 38.6, 99, 145, 36),
+        (6,  'MRN000009', '2026-11-18T14:00:00', '112/70',  72, 14, 36.5, 99, 158, 51),
+        (7,  'MRN000010', '2026-11-21T19:30:00', '104/62', 112, 26, 38.9, 89, 170, 74),
+        (8,  'MRN000007', '2026-11-24T08:00:00', '156/94', 102, 24, 36.9, 91, 157, 82.4),
+        (9,  'MRN000010', '2026-11-24T08:00:00', '122/74',  92, 20, 37.6, 94, 170, 73),
+        (10, 'MRN000007', '2026-11-26T08:00:00', '134/82',  84, 18, 36.8, 95, 157, 79.6)
+) AS v (Seq, Mrn, RecordedAt, BloodPressure, HeartRate, RespiratoryRate, TemperatureC, OxygenSaturation, HeightCm, WeightKg)
+JOIN dbo.Patients p ON p.Mrn = v.Mrn
+WHERE NOT EXISTS (
+    SELECT 1 FROM dbo.PatientVitals x WHERE x.PatientId = p.PatientId AND x.RecordedAt = v.RecordedAt::timestamp
+)
+ORDER BY v.Seq;
+
+INSERT INTO dbo.PatientLabResults (PatientId, TestName, Result, Unit, Flag, CollectedAt)
+SELECT p.PatientId, l.TestName, l.Result, l.Unit, l.Flag, l.CollectedAt::timestamp
+FROM (
+    VALUES
+        (1,  'MRN000002', 'Glucose',                '186',      'mg/dL',    'High',   '2026-10-03T05:30:00'),
+        (2,  'MRN000002', 'Sodium',                 '137',      'mmol/L',   'Normal', '2026-10-03T05:30:00'),
+        (3,  'MRN000005', 'ESR',                    '68',       'mm/hr',    'High',   '2026-10-03T06:30:00'),
+        (4,  'MRN000011', 'Rapid strep test',       'Negative', NULL,       'Normal', '2026-11-12T16:20:00'),
+        (5,  'MRN000009', 'TSH',                    '1.8',      'mIU/L',    'Normal', '2026-11-18T14:20:00'),
+        (6,  'MRN000009', 'Hemoglobin',             '12.6',     'g/dL',     'Normal', '2026-11-18T14:20:00'),
+        (7,  'MRN000010', 'INR',                    '2.6',      NULL,       'Normal', '2026-11-21T20:00:00'),
+        (8,  'MRN000010', 'White blood cell count', '15.6',     'x10^3/uL', 'High',   '2026-11-21T20:00:00'),
+        (9,  'MRN000007', 'BNP',                    '1240',     'pg/mL',    'High',   '2026-11-24T06:00:00'),
+        (10, 'MRN000007', 'Sodium',                 '134',      'mmol/L',   'Low',    '2026-11-24T06:00:00'),
+        (11, 'MRN000007', 'Potassium',              '3.4',      'mmol/L',   'Low',    '2026-11-24T06:00:00'),
+        (12, 'MRN000007', 'Creatinine',             '1.3',      'mg/dL',    'High',   '2026-11-24T06:00:00'),
+        (13, 'MRN000010', 'INR',                    '3.8',      NULL,       'High',   '2026-11-24T06:00:00'),
+        (14, 'MRN000010', 'Creatinine',             '1.0',      'mg/dL',    'Normal', '2026-11-24T06:00:00')
+) AS l (Seq, Mrn, TestName, Result, Unit, Flag, CollectedAt)
+JOIN dbo.Patients p ON p.Mrn = l.Mrn
+WHERE NOT EXISTS (
+    SELECT 1 FROM dbo.PatientLabResults x
+    WHERE x.PatientId = p.PatientId AND x.TestName = l.TestName AND x.CollectedAt = l.CollectedAt::timestamp
+)
+ORDER BY l.Seq;

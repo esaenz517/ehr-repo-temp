@@ -18,3 +18,16 @@ BEGIN
     END IF;
 END
 $seed$;
+
+-- MORE PROVIDERS: added by email, so a database that already has the first three gets them too
+INSERT INTO dbo.Providers (FirstName, LastName, Specialty, Phone, Email)
+SELECT v.FirstName, v.LastName, v.Specialty, v.Phone, v.Email
+FROM (
+    VALUES
+        (1, 'Carlos', 'Ramirez', 'Family Medicine', '555-0104', 'carlos.ramirez@clinic.example'),
+        (2, 'Olivia', 'Grant',   'Psychiatry',      '555-0105', 'olivia.grant@clinic.example'),
+        (3, 'Ahmed',  'Hassan',  'Orthopedics',     '555-0106', 'ahmed.hassan@clinic.example'),
+        (4, 'Grace',  'Kim',     'Pulmonology',     '555-0107', 'grace.kim@clinic.example')
+) AS v (Seq, FirstName, LastName, Specialty, Phone, Email)
+WHERE NOT EXISTS (SELECT 1 FROM dbo.Providers p WHERE p.Email = v.Email)
+ORDER BY v.Seq;

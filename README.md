@@ -232,15 +232,19 @@ These accounts come from `db/init/seed/users.sql` and are for **local developmen
 | Instructor | Nursing | `instructor` | `instructor123` |
 | Instructor | Pharmacy | `pharmacy` | `pharmacy123` |
 | Instructor | Physical Therapy | `therapy` | `therapy123` |
+| Instructor | Occupational Therapy | `occupational` | `occupational123` |
 | Student | Nursing | `student` | `student123` |
+| Student | Nursing | `marcus` | `marcus` |
 | Student | Pharmacy | `ana` | `ana` |
 | Student | Pharmacy | `luis` | `luis` |
+| Student | Occupational Therapy | `maya` | `maya` |
 | Front Desk | none | `frontdesk` | `frontdesk` |
 | Patient (portal) | none | `james` | `james` (James Carter, MRN000001) |
+| Patient (portal) | none | `carmen` | `carmen` (Carmen Rodriguez, MRN000007) |
 
 More students (`emmanuel`, `daniel`, `jacob`, `kinley`, `zachary`) use their username as the password.
 
-`db/init/seed/demo.sql` fills every page with fake data: course enrollments, case rubrics, notes in every assignment state (with versions, an addendum, and audit events), published grades, room assignments, check-ins, appointments, billing, insurance, and deletion audit rows. `cases.sql` and `chart.sql` add the demo cases and patient chart data.
+`db/init/seed/demo.sql` fills every page with fake data: course enrollments (including past and next terms), case rubrics, notes in every assignment state and in three templates (SOAP, nursing shift, PT assessment) with versions, addenda, and audit events, published grades, room assignments, a front desk queue with today's appointments and walk-ins, appointments, billing, insurance, and the deletion and note access logs. `cases.sql` and `chart.sql` add the demo cases and patient chart data: 12 patients (MRN000001-MRN000012), each with a story that runs through their history, allergies, medications, vitals, labs, case, and bills. MRN000003 and MRN000012 deliberately have gaps, so the chart shows "not recorded" instead of a normal result.
 
 ---
 

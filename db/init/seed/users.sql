@@ -11,8 +11,11 @@
 --   admin      / admin123        Administrator
 --   student    / student123      Nursing student
 --   emmanuel, daniel, jacob, kinley, zachary, ana, luis: password is the username
+--   occupational / occupational123  Occupational therapy instructor
+--   maya, marcus: password is the username (OT and nursing students)
 --   frontdesk  / frontdesk       Front desk (checks patients in, assigns rooms)
 --   james      / james           Patient portal (James Carter, MRN000001)
+--   carmen     / carmen          Patient portal (Carmen Rodriguez, MRN000007)
 
 IF OBJECT_ID('tempdb..#People') IS NOT NULL DROP TABLE #People;
 
@@ -86,12 +89,14 @@ CREATE TABLE #PortalPatients (
 );
 
 INSERT INTO #PortalPatients VALUES
-    (N'james', N'$2b$12$ej9r2Jxg6UFAoHLTc.PCDueZ02d4elvPh3I0vqGekNkZYZg8AUstK', N'james.carter@example.local', N'MRN000001');
+    (N'james',  N'$2b$12$ej9r2Jxg6UFAoHLTc.PCDueZ02d4elvPh3I0vqGekNkZYZg8AUstK', N'james.carter@example.local',    N'MRN000001'),
+    (N'carmen', N'$2b$12$i/N5J85m4dtD252RqfvjbeLxshmJ5M8VcqT5BbdLMJjnSswrp7tBy', N'carmen.rodriguez@example.local', N'MRN000007');
 
 INSERT INTO dbo.Users (Email, PasswordHash, AccountStatus)
 SELECT pp.Email, NULL, 'active'
 FROM #PortalPatients pp
-WHERE NOT EXISTS (SELECT 1 FROM dbo.Users u WHERE u.Email = pp.Email);
+WHERE NOT EXISTS (SELECT 1 FROM dbo.Users u WHERE u.Email = pp.Email)
+ORDER BY pp.Mrn;
 
 UPDATE p SET UserId = u.UserId
 FROM dbo.Patients p
@@ -106,4 +111,69 @@ JOIN dbo.Users u ON u.Email = pp.Email
 WHERE NOT EXISTS (SELECT 1 FROM dbo.T_Login l WHERE l.username = pp.Username);
 
 DROP TABLE #PortalPatients;
+GO
+
+-- MORE PEOPLE: an occupational therapy instructor and two more students.
+-- A separate block, in a fixed order, so the people above keep their ids.
+IF OBJECT_ID('tempdb..#MorePeople') IS NOT NULL DROP TABLE #MorePeople;
+
+CREATE TABLE #MorePeople (
+    Seq            INT,
+    Username       NVARCHAR(254),
+    PasswordHash   NVARCHAR(100),
+    Email          NVARCHAR(320),
+    FirstName      NVARCHAR(100),
+    LastName       NVARCHAR(100),
+    RoleName       NVARCHAR(100),
+    DisciplineCode NVARCHAR(50),
+    DepartmentCode NVARCHAR(10)
+);
+
+INSERT INTO #MorePeople VALUES
+    (1, N'occupational', N'$2b$12$xfJv3OcG/3ZO4IEQhajxmuT94BCoKh2zGrV/58FpfOvWujehTnPHe', N'ot.instructor@example.local', N'Laura',  N'Benitez', N'FACULTY_INSTRUCTOR', N'OCCUPATIONAL_THERAPY', N'OT'),
+    (2, N'maya',         N'$2b$12$I2OLWSg6.Ri0qOq85bmuBe.Z2Q1mMuzznugjrkRRzcz8mM1LGcKV.', N'maya.castillo@example.local', N'Maya',   N'Castillo', N'STUDENT',           N'OCCUPATIONAL_THERAPY', N'OT'),
+    (3, N'marcus',       N'$2b$12$EyOZm24wZHL8hKKR.xh.sexhb8lIdB/RhzxwCDmJ2vL5NCh1/lMpO', N'marcus.delgado@example.local', N'Marcus', N'Delgado', N'STUDENT',           N'NURSE',                N'NURS');
+
+INSERT INTO dbo.Users (Email, PasswordHash, AccountStatus)
+SELECT p.Email, NULL, 'active'
+FROM #MorePeople p
+WHERE NOT EXISTS (SELECT 1 FROM dbo.Users u WHERE u.Email = p.Email)
+ORDER BY p.Seq;
+
+INSERT INTO dbo.Staff (UserId, FirstName, MiddleName, LastName, RoleId, DisciplineId, DepartmentId)
+SELECT u.UserId, p.FirstName, NULL, p.LastName, r.RoleId, d.DisciplineId, dep.DepartmentId
+FROM #MorePeople p
+JOIN dbo.Users u              ON u.Email = p.Email
+JOIN dbo.Roles r              ON r.RoleName = p.RoleName
+LEFT JOIN dbo.Disciplines d   ON d.Code = p.DisciplineCode
+LEFT JOIN dbo.Departments dep ON dep.Code = p.DepartmentCode
+WHERE NOT EXISTS (SELECT 1 FROM dbo.Staff s WHERE s.UserId = u.UserId)
+ORDER BY p.Seq;
+
+INSERT INTO dbo.T_Login (username, password_hash, userid)
+SELECT p.Username, p.PasswordHash, u.UserId
+FROM #MorePeople p
+JOIN dbo.Users u ON u.Email = p.Email
+WHERE NOT EXISTS (SELECT 1 FROM dbo.T_Login l WHERE l.username = p.Username)
+ORDER BY p.Seq;
+
+DROP TABLE #MorePeople;
+GO
+
+-- PEOPLE WITHOUT A LOGIN: students on a course roster who have no account yet
+INSERT INTO dbo.Staff (FirstName, MiddleName, LastName, RoleId, DisciplineId, DepartmentId)
+SELECT s.FirstName, s.MiddleName, s.LastName, r.RoleId, d.DisciplineId, dep.DepartmentId
+FROM (
+    VALUES
+        (1, N'Priscilla', NULL, N'Ochoa',    'STUDENT', N'NURSE',            N'NURS'),
+        (2, N'Brian',     N'T', N'Kowalski', 'STUDENT', N'PHYSICAL_THERAPY', N'PT')
+) AS s (Seq, FirstName, MiddleName, LastName, RoleName, DisciplineCode, DepartmentCode)
+JOIN dbo.Roles r              ON r.RoleName = s.RoleName
+LEFT JOIN dbo.Disciplines d   ON d.Code = s.DisciplineCode
+LEFT JOIN dbo.Departments dep ON dep.Code = s.DepartmentCode
+WHERE NOT EXISTS (
+    SELECT 1 FROM dbo.Staff x
+    WHERE x.FirstName = s.FirstName AND x.LastName = s.LastName AND x.UserId IS NULL
+)
+ORDER BY s.Seq;
 GO

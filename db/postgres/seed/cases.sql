@@ -74,3 +74,67 @@ WHERE NOT EXISTS (
     WHERE x.CaseId = c.CaseId AND x.AssignedTo = stu.StaffId
 )
 ORDER BY a.Seq;
+
+-- ---------------------------------------------------------------------------
+-- MORE CASES: one for each new patient, plus an occupational therapy case. Some use
+-- a discipline's own note template (NoteType) instead of SOAP.
+-- Separate statements in a fixed order, so the rows above keep their ids.
+-- ---------------------------------------------------------------------------
+INSERT INTO dbo.Cases (PatientId, ChiefComplaint, Narrative, NoteType, CreatedByStaffId, CreatedAt)
+SELECT p.PatientId, c.ChiefComplaint, c.Narrative, c.NoteType, author.StaffId, c.CreatedAt
+FROM (
+    VALUES
+        (1, 'instructor',   'MRN000007', 'Leg swelling and shortness of breath', 'NURSING_SHIFT', TIMESTAMP '2026-11-17 09:00:00',
+         '68-year-old woman with heart failure and hypertension admitted with three days of ankle swelling, a 2 kg weight gain, and shortness of breath when lying flat. Document a shift assessment and an SBAR handoff.'),
+        (2, 'therapy',      'MRN000008', 'Knee pain after a soccer injury',      'PT_ASSESSMENT', TIMESTAMP '2026-11-01 10:00:00',
+         '23-year-old man referred three weeks after twisting his right knee playing soccer. MRI showed a grade 2 MCL sprain. He has trouble with stairs and cannot run yet.'),
+        (3, 'instructor',   'MRN000009', 'Low mood and loss of interest',        'SOAP',          TIMESTAMP '2026-11-15 14:00:00',
+         '28-year-old woman with six weeks of low mood, poor appetite, and no interest in things she used to enjoy since losing her job. She sleeps about 10 hours a day.'),
+        (4, 'pharmacy',     'MRN000010', 'High INR on warfarin with pneumonia',  'SOAP',          TIMESTAMP '2026-11-20 08:00:00',
+         '76-year-old man with atrial fibrillation on warfarin, admitted with pneumonia and started on ceftriaxone and azithromycin. His INR rose from 2.6 to 3.8 in three days. Recommend a warfarin plan.'),
+        (5, 'instructor',   'MRN000011', 'Ear pain and fever',                   'SOAP',          TIMESTAMP '2026-11-08 11:00:00',
+         '11-year-old girl with two days of right ear pain and a fever of 38.6 C. The right eardrum is red and bulging. She is allergic to amoxicillin.'),
+        (6, 'occupational', 'MRN000007', 'Trouble with self-care after hospital stay', 'SOAP',    TIMESTAMP '2026-11-19 13:00:00',
+         '68-year-old woman with heart failure who gets short of breath while bathing and dressing. She plans to go home to her husband. Evaluate her daily activities and teach energy conservation.')
+) AS c (Seq, Author, Mrn, ChiefComplaint, NoteType, CreatedAt, Narrative)
+JOIN dbo.Patients p    ON p.Mrn = c.Mrn
+JOIN dbo.T_Login l     ON l.username = c.Author
+JOIN dbo.Staff author  ON author.UserId = l.userid
+WHERE NOT EXISTS (
+    SELECT 1 FROM dbo.Cases x WHERE x.PatientId = p.PatientId AND x.ChiefComplaint = c.ChiefComplaint
+)
+ORDER BY c.Seq;
+
+-- MORE ASSIGNMENTS, with the date each was handed out (AssignedAt)
+INSERT INTO dbo.Assignment (CaseId, EncounterStatus, CourseId, DueDate, AssignmentType, AssignedTo, AssignedBy, AssignedAt)
+SELECT c.CaseId, a.Status, co.CourseId, a.DueDate::timestamp, a.AssignmentType, stu.StaffId, ins.StaffId, a.AssignedAt::timestamp
+FROM (
+    VALUES
+        -- Nursing
+        (1,  'MRN000011', 'Ear pain and fever',                         'emmanuel', 'instructor',   'signed',      'NURS', '3310', '2026-11-16', 'graded',   '2026-11-09T08:00:00'),
+        (2,  'MRN000007', 'Leg swelling and shortness of breath',       'student',  'instructor',   'signed',      'NURS', '3310', '2026-11-25', 'graded',   '2026-11-18T08:00:00'),
+        (3,  'MRN000007', 'Leg swelling and shortness of breath',       'marcus',   'instructor',   'submitted',   'NURS', '3310', '2026-11-27', 'graded',   '2026-11-18T08:00:00'),
+        (4,  'MRN000011', 'Ear pain and fever',                         'marcus',   'instructor',   'in_progress', 'NURS', '3310', '2026-12-03', 'practice', '2026-11-24T08:00:00'),
+        -- Physical and occupational therapy
+        (5,  'MRN000008', 'Knee pain after a soccer injury',            'jacob',    'therapy',      'signed',      'PT',   '6210', '2026-11-13', 'graded',   '2026-11-02T08:00:00'),
+        (6,  'MRN000007', 'Trouble with self-care after hospital stay', 'maya',     'occupational', 'in_progress', 'OT',   '5150', '2026-12-05', 'graded',   '2026-11-20T08:00:00'),
+        -- Interprofessional
+        (7,  'MRN000009', 'Low mood and loss of interest',              'daniel',   'instructor',   'submitted',   'IHS',  '5100', '2026-11-25', 'graded',   '2026-11-16T08:00:00'),
+        (8,  'MRN000009', 'Low mood and loss of interest',              'kinley',   'instructor',   'in_progress', 'IHS',  '5100', '2026-12-04', 'graded',   '2026-11-16T08:00:00'),
+        -- Pharmacy (all in PHAR 5310)
+        (9,  'MRN000010', 'High INR on warfarin with pneumonia',        'luis',     'pharmacy',     'submitted',   'PHAR', '5310', '2026-11-26', 'graded',   '2026-11-21T08:00:00'),
+        (10, 'MRN000010', 'High INR on warfarin with pneumonia',        'ana',      'pharmacy',     'not_started', 'PHAR', '5310', '2026-12-09', 'practice', '2026-11-23T08:00:00')
+) AS a (Seq, Mrn, ChiefComplaint, Student, Instructor, Status, SubjectCode, CourseNumber, DueDate, AssignmentType, AssignedAt)
+JOIN dbo.Patients p ON p.Mrn = a.Mrn
+JOIN dbo.Cases c    ON c.PatientId = p.PatientId AND c.ChiefComplaint = a.ChiefComplaint
+JOIN dbo.T_Login sl ON sl.username = a.Student
+JOIN dbo.Staff stu  ON stu.UserId = sl.userid
+JOIN dbo.T_Login il ON il.username = a.Instructor
+JOIN dbo.Staff ins  ON ins.UserId = il.userid
+LEFT JOIN dbo.Courses co
+    ON co.SubjectCode = a.SubjectCode AND co.CourseNumber = a.CourseNumber
+   AND co.Term = 'Fall' AND co.TermYear = 2026
+WHERE NOT EXISTS (
+    SELECT 1 FROM dbo.Assignment x WHERE x.CaseId = c.CaseId AND x.AssignedTo = stu.StaffId
+)
+ORDER BY a.Seq;

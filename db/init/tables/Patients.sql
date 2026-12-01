@@ -132,3 +132,27 @@ BEGIN
         ('MRN000006', 'Aisha',    NULL,       'Patel',      NULL,   '1989-05-14', 'Female', 'Woman',     'she/her',   'outpatient', 3);
 END
 GO
+
+-- MORE PATIENTS: added by Mrn, with their provider looked up by email
+--   MRN000007 heart failure (nursing and occupational therapy cases)
+--   MRN000008 knee injury (physical therapy case)
+--   MRN000009 low mood (interprofessional case)
+--   MRN000010 pneumonia while on warfarin (pharmacy case)
+--   MRN000011 child with ear pain (nursing case)
+--   MRN000012 walk-in registered at the front desk today, with almost no chart yet
+INSERT INTO dbo.Patients (Mrn, FirstName, MiddleName, LastName, PreferredName, DateOfBirth, GenderAtBirth, GenderIdentity, Pronouns, Status, ProviderId)
+SELECT v.Mrn, v.FirstName, v.MiddleName, v.LastName, v.PreferredName, CAST(v.DateOfBirth AS DATE),
+       v.GenderAtBirth, v.GenderIdentity, v.Pronouns, v.Status, pr.ProviderId
+FROM (
+    VALUES
+        (1, 'MRN000007', N'Carmen',   N'Lucia',     N'Rodriguez', NULL,    '1958-02-11', N'Female', N'Woman', N'she/her', 'inpatient',  'carlos.ramirez@clinic.example'),
+        (2, 'MRN000008', N'Ethan',    N'Cole',      N'Walker',    NULL,    '2003-08-30', N'Male',   N'Man',   N'he/him',  'outpatient', 'ahmed.hassan@clinic.example'),
+        (3, 'MRN000009', N'Linh',     N'Thi',       N'Tran',      NULL,    '1997-12-05', N'Female', N'Woman', N'she/her', 'outpatient', 'olivia.grant@clinic.example'),
+        (4, 'MRN000010', N'Roberto',  N'Luis',      N'Hernandez', N'Beto', '1950-06-17', N'Male',   N'Man',   N'he/him',  'inpatient',  'grace.kim@clinic.example'),
+        (5, 'MRN000011', N'Isabella', N'Marie',     N'Flores',    N'Bella', '2015-04-22', N'Female', N'Woman', N'she/her', 'outpatient', 'priya.rao@clinic.example'),
+        (6, 'MRN000012', N'Kevin',    N'Chukwuma',  N'Okafor',    NULL,    '1987-10-09', N'Male',   N'Man',   N'he/him',  'outpatient', 'carlos.ramirez@clinic.example')
+) AS v (Seq, Mrn, FirstName, MiddleName, LastName, PreferredName, DateOfBirth, GenderAtBirth, GenderIdentity, Pronouns, Status, ProviderEmail)
+LEFT JOIN dbo.Providers pr ON pr.Email = v.ProviderEmail
+WHERE NOT EXISTS (SELECT 1 FROM dbo.Patients p WHERE p.Mrn = v.Mrn)
+ORDER BY v.Seq;
+GO

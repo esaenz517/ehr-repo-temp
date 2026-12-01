@@ -35,6 +35,9 @@ PASSWORDS = {
     "emmanuel": "emmanuel",
     "zachary": "zachary",
     "jacob": "jacob",
+    "occupational": "occupational123",
+    "maya": "maya",
+    "marcus": "marcus",
     "frontdesk": "frontdesk",
 }
 

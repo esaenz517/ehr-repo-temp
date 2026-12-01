@@ -17,3 +17,26 @@ BEGIN
     END IF;
 END
 $seed$;
+
+-- MORE DRUGS: the medicines the demo patients take or that their cases call for.
+-- Added by name, so a database that already has the first five gets them too.
+INSERT INTO dbo.Drugs (Name, Description)
+SELECT v.Name, v.Description
+FROM (
+    VALUES
+        (1,  'Fluticasone',      'Inhaled corticosteroid used as a daily asthma controller'),
+        (2,  'Insulin glargine', 'Long-acting insulin used to control blood sugar'),
+        (3,  'Cephalexin',       'Cephalosporin antibiotic used for skin and soft tissue infections'),
+        (4,  'Gabapentin',       'Used to treat nerve pain such as diabetic neuropathy'),
+        (5,  'Sertraline',       'SSRI antidepressant used for depression and anxiety'),
+        (6,  'Cyclobenzaprine',  'Muscle relaxant for short-term muscle spasm'),
+        (7,  'Furosemide',       'Loop diuretic that removes extra fluid in heart failure'),
+        (8,  'Carvedilol',       'Beta blocker used for heart failure and high blood pressure'),
+        (9,  'Warfarin',         'Anticoagulant that prevents blood clots; needs INR monitoring'),
+        (10, 'Azithromycin',     'Macrolide antibiotic; can raise the INR in patients on warfarin'),
+        (11, 'Ceftriaxone',      'Cephalosporin antibiotic given IV or IM for pneumonia'),
+        (12, 'Acetaminophen',    'Pain and fever reliever'),
+        (13, 'Ibuprofen',        'NSAID for pain and inflammation; can worsen aspirin-sensitive asthma')
+) AS v (Seq, Name, Description)
+WHERE NOT EXISTS (SELECT 1 FROM dbo.Drugs d WHERE d.Name = v.Name)
+ORDER BY v.Seq;

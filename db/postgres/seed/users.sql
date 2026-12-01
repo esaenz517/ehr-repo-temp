@@ -12,8 +12,11 @@
 --   admin      / admin123        Administrator
 --   student    / student123      Nursing student
 --   emmanuel, daniel, jacob, kinley, zachary, ana, luis: password is the username
+--   occupational / occupational123  Occupational therapy instructor
+--   maya, marcus: password is the username (OT and nursing students)
 --   frontdesk  / frontdesk       Front desk (checks patients in, assigns rooms)
 --   james      / james           Patient portal (James Carter, MRN000001)
+--   carmen     / carmen          Patient portal (Carmen Rodriguez, MRN000007)
 
 DROP TABLE IF EXISTS pg_temp.people;
 
@@ -91,11 +94,13 @@ CREATE TEMP TABLE portal_patients (
 );
 
 INSERT INTO portal_patients VALUES
-    ('james', '$2b$12$ej9r2Jxg6UFAoHLTc.PCDueZ02d4elvPh3I0vqGekNkZYZg8AUstK', 'james.carter@example.local', 'MRN000001');
+    ('james',  '$2b$12$ej9r2Jxg6UFAoHLTc.PCDueZ02d4elvPh3I0vqGekNkZYZg8AUstK', 'james.carter@example.local',     'MRN000001'),
+    ('carmen', '$2b$12$i/N5J85m4dtD252RqfvjbeLxshmJ5M8VcqT5BbdLMJjnSswrp7tBy', 'carmen.rodriguez@example.local', 'MRN000007');
 
 INSERT INTO dbo.Users (Email, PasswordHash, AccountStatus)
 SELECT pp.Email, NULL, 'active'
 FROM portal_patients pp
+ORDER BY pp.Mrn
 ON CONFLICT (Email) DO NOTHING;
 
 UPDATE dbo.Patients p SET UserId = u.UserId
@@ -107,6 +112,70 @@ INSERT INTO dbo.T_Login (username, password_hash, userid)
 SELECT pp.Username, pp.PasswordHash, u.UserId
 FROM portal_patients pp
 JOIN dbo.Users u ON u.Email = pp.Email
+ORDER BY pp.Mrn
 ON CONFLICT (username) DO NOTHING;
 
 DROP TABLE portal_patients;
+
+-- MORE PEOPLE: an occupational therapy instructor and two more students.
+-- A separate block, in a fixed order, so the people above keep their ids.
+DROP TABLE IF EXISTS pg_temp.more_people;
+
+CREATE TEMP TABLE more_people (
+    Seq            INT,
+    Username       VARCHAR(254),
+    PasswordHash   VARCHAR(100),
+    Email          VARCHAR(320),
+    FirstName      VARCHAR(100),
+    LastName       VARCHAR(100),
+    RoleName       VARCHAR(100),
+    DisciplineCode VARCHAR(50),
+    DepartmentCode VARCHAR(10)
+);
+
+INSERT INTO more_people VALUES
+    (1, 'occupational', '$2b$12$xfJv3OcG/3ZO4IEQhajxmuT94BCoKh2zGrV/58FpfOvWujehTnPHe', 'ot.instructor@example.local',  'Laura',  'Benitez',  'FACULTY_INSTRUCTOR', 'OCCUPATIONAL_THERAPY', 'OT'),
+    (2, 'maya',         '$2b$12$I2OLWSg6.Ri0qOq85bmuBe.Z2Q1mMuzznugjrkRRzcz8mM1LGcKV.', 'maya.castillo@example.local',  'Maya',   'Castillo', 'STUDENT',            'OCCUPATIONAL_THERAPY', 'OT'),
+    (3, 'marcus',       '$2b$12$EyOZm24wZHL8hKKR.xh.sexhb8lIdB/RhzxwCDmJ2vL5NCh1/lMpO', 'marcus.delgado@example.local', 'Marcus', 'Delgado',  'STUDENT',            'NURSE',                'NURS');
+
+INSERT INTO dbo.Users (Email, PasswordHash, AccountStatus)
+SELECT p.Email, NULL, 'active'
+FROM more_people p
+ORDER BY p.Seq
+ON CONFLICT (Email) DO NOTHING;
+
+INSERT INTO dbo.Staff (UserId, FirstName, MiddleName, LastName, RoleId, DisciplineId, DepartmentId)
+SELECT u.UserId, p.FirstName, NULL, p.LastName, r.RoleId, d.DisciplineId, dep.DepartmentId
+FROM more_people p
+JOIN dbo.Users u              ON u.Email = p.Email
+JOIN dbo.Roles r              ON r.RoleName = p.RoleName
+LEFT JOIN dbo.Disciplines d   ON d.Code = p.DisciplineCode
+LEFT JOIN dbo.Departments dep ON dep.Code = p.DepartmentCode
+WHERE NOT EXISTS (SELECT 1 FROM dbo.Staff s WHERE s.UserId = u.UserId)
+ORDER BY p.Seq;
+
+INSERT INTO dbo.T_Login (username, password_hash, userid)
+SELECT p.Username, p.PasswordHash, u.UserId
+FROM more_people p
+JOIN dbo.Users u ON u.Email = p.Email
+ORDER BY p.Seq
+ON CONFLICT (username) DO NOTHING;
+
+DROP TABLE more_people;
+
+-- PEOPLE WITHOUT A LOGIN: students on a course roster who have no account yet
+INSERT INTO dbo.Staff (FirstName, MiddleName, LastName, RoleId, DisciplineId, DepartmentId)
+SELECT s.FirstName, s.MiddleName, s.LastName, r.RoleId, d.DisciplineId, dep.DepartmentId
+FROM (
+    VALUES
+        (1, 'Priscilla', NULL, 'Ochoa',    'STUDENT', 'NURSE',            'NURS'),
+        (2, 'Brian',     'T',  'Kowalski', 'STUDENT', 'PHYSICAL_THERAPY', 'PT')
+) AS s (Seq, FirstName, MiddleName, LastName, RoleName, DisciplineCode, DepartmentCode)
+JOIN dbo.Roles r              ON r.RoleName = s.RoleName
+LEFT JOIN dbo.Disciplines d   ON d.Code = s.DisciplineCode
+LEFT JOIN dbo.Departments dep ON dep.Code = s.DepartmentCode
+WHERE NOT EXISTS (
+    SELECT 1 FROM dbo.Staff x
+    WHERE x.FirstName = s.FirstName AND x.LastName = s.LastName AND x.UserId IS NULL
+)
+ORDER BY s.Seq;
