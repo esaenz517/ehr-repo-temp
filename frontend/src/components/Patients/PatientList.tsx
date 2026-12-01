@@ -6,7 +6,8 @@ import { AppointmentPanel } from "../Appointments/AppointmentPanel";
 import { BillingChargePanel } from "../Billing/BillingChargePanel";
 import { InsurancePanel } from "../Insurance/InsurancePanel";
 import { PortalAccessPanel } from "./PortalAccessPanel";
-import { confirmDelete } from "../confirmDelete";
+import { deletionAuditApi } from "../../api/deletionAudit";
+import { DeleteConfirmDialog } from "../DeleteConfirmDialog";
 import { PatientForm } from "./PatientForm";
 import "./patients.css";
 
@@ -44,6 +45,7 @@ export function PatientList({ patients, emptyText, providers, onUpdate, onDelete
   const tabs = DETAIL_TABS.filter((tab) => tab.id !== "portal" || permissions.includes("user.read"));
   const [editingPatientId, setEditingPatientId] = useState<number | null>(null);
   const [detailsPatientId, setDetailsPatientId] = useState<number | null>(null);
+  const [patientToDelete, setPatientToDelete] = useState<Patient | null>(null);
   // Which tab is showing in the open Details panel (only one panel is open at a time)
   const [detailTab, setDetailTab] = useState<DetailTab>("summary");
 
@@ -121,14 +123,7 @@ export function PatientList({ patients, emptyText, providers, onUpdate, onDelete
                       <button
                         className="ui-button ui-button--danger ui-button--small"
                         onClick={() => {
-                          if (
-                            confirmDelete(
-                              `patient ${patient.first_name} ${patient.last_name}`,
-                              `/patients/${patient.patient_id}`
-                            )
-                          ) {
-                            onDelete(patient.patient_id);
-                          }
+                          setPatientToDelete(patient);
                         }}
                       >
                         Delete
@@ -200,7 +195,34 @@ export function PatientList({ patients, emptyText, providers, onUpdate, onDelete
             );
           })}
         </tbody>
+
       </table>
+
+      <DeleteConfirmDialog
+        open={patientToDelete !== null}
+        message={
+          patientToDelete
+            ? `Are you sure you want to delete patient ${patientToDelete.first_name} ${patientToDelete.last_name}? This action cannot be undone.`
+            : ""
+        }
+        onCancel={() => {
+          if (patientToDelete) {
+            void deletionAuditApi.logCancelled(
+              `/patients/${patientToDelete.patient_id}`,
+              `patient ${patientToDelete.first_name} ${patientToDelete.last_name}`
+            ).catch(() => {
+              // Logging failure should not block cancellation.
+            });
+          }
+          setPatientToDelete(null);
+        }}
+        onConfirm={() => {
+          if (patientToDelete) {
+            onDelete(patientToDelete.patient_id);
+          }
+          setPatientToDelete(null);
+        }}
+      />
     </div>
   );
 }
