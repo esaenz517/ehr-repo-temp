@@ -2,7 +2,7 @@ import { ReactNode, useCallback, useEffect, useState } from "react";
 import { assignmentApi } from "../../api/assignment";
 import { casesApi } from "../../api/cases";
 import { clinicalNotesApi, formatUtc } from "../../api/clinicalNotes";
-import type { ChartContext, ClinicalNote } from "../../api/clinicalNotes";
+import type { ChartContext, ClinicalNote, NoteAddendum } from "../../api/clinicalNotes";
 import type { Assignment } from "../../types";
 import { NoteBody } from "../ClinicalNotes/NoteBody";
 import { useNoteTemplates } from "../../hooks/useNoteTemplates";
@@ -29,12 +29,16 @@ export function StudentNoteView({ assignment, studentName, actions, review, onRe
   const { templates } = useNoteTemplates();
   const [note, setNote] = useState<ClinicalNote | null>(null);
   const [chart, setChart] = useState<ChartContext | null>(null);
+  const [addenda, setAddenda] = useState<NoteAddendum[]>([]);
+  const [correctionError, setCorrectionError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
       setLoading(true);
+      setAddenda([]);
+      setCorrectionError(null);
       const c = await casesApi.get(assignment.case_id);
       const [ctx, saved] = await Promise.all([
         clinicalNotesApi.context(c.patient_id),
@@ -43,12 +47,23 @@ export function StudentNoteView({ assignment, studentName, actions, review, onRe
       setChart(ctx);
       setNote(saved);
       setError(null);
+
+      if (saved && assignment.encounter_status === "signed") {
+        try {
+          const corrections = await clinicalNotesApi.addenda(saved.note_id);
+          setAddenda(corrections);
+        } catch (err) {
+          setCorrectionError(
+            err instanceof Error ? err.message : "Failed to load corrections"
+          );
+        }
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load note");
     } finally {
       setLoading(false);
     }
-  }, [assignment.assignment_id, assignment.case_id]);
+  }, [assignment.assignment_id, assignment.case_id, assignment.encounter_status]);
 
   useEffect(() => {
     load();
@@ -98,6 +113,33 @@ export function StudentNoteView({ assignment, studentName, actions, review, onRe
             />
           </div>
         </>
+      )}
+
+      {!loading && note && assignment.encounter_status === "signed" && (
+        <section className="assignment-note-corrections">
+          <h3>Student Correction History</h3>
+          <p className="ui-muted">
+            Corrections submitted after approval.
+            The original clinical note remains unchanged.
+          </p>
+
+          {correctionError ? (
+            <p className="ui-error">{correctionError}</p>
+          ) : addenda.length === 0 ? (
+            <p className="ui-muted">No corrections submitted.</p>
+          ) : (
+            <div className="assignment-note-correction-history">
+              {addenda.map((item) => (
+                <div key={item.addendum_id} className="assignment-note-correction-item">
+                  <p>{item.content}</p>
+                  <small className="ui-muted">
+                    Submitted: {formatUtc(item.created_at)}
+                  </small>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
       )}
 
       {!loading && review}
