@@ -75,6 +75,8 @@ FROM (
         ('FACULTY_INSTRUCTOR', 'room.update'),
         ('FACULTY_INSTRUCTOR', 'room.delete'),
         ('FACULTY_INSTRUCTOR', 'appointment.read'),
+        ('FACULTY_INSTRUCTOR', 'appointment.update'),
+        ('FACULTY_INSTRUCTOR', 'appointment.delete'),
         ('FACULTY_INSTRUCTOR', 'billing.read'),
         ('FACULTY_INSTRUCTOR', 'billing.create'),
         ('FACULTY_INSTRUCTOR', 'billing.update'),

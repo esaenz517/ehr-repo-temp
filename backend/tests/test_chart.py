@@ -114,11 +114,12 @@ def test_appointments_billing_and_insurance(admin, instructor, patient):
     })
     assert appointment.status_code == 201, appointment.text
     appointment_id = appointment.json()["appointment_id"]
-    moved = admin.put(f"/patients/{pid}/appointments/{appointment_id}", json={
+    # Instructors can reschedule and delete appointments (appointment.update/delete)
+    moved = instructor.put(f"/patients/{pid}/appointments/{appointment_id}", json={
         "provider_id": provider_id, "appointment_datetime": "2026-12-04T09:00:00", "location": "Clinic B", "status": "scheduled",
     })
     assert moved.status_code == 200 and moved.json()["location"] == "Clinic B"
-    assert admin.delete(f"/patients/{pid}/appointments/{appointment_id}").status_code == 204
+    assert instructor.delete(f"/patients/{pid}/appointments/{appointment_id}").status_code == 204
 
     charge = instructor.post(f"/patients/{pid}/charges", json={"charge_summary": "Office visit", "charge_amount": "120.50"})
     assert charge.status_code == 201, charge.text
