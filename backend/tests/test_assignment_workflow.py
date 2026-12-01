@@ -178,7 +178,12 @@ def test_full_workflow(instructor, pharmacy, student, assignment, case):
     assert released["released"] is True and released["points_awarded"] == 7
     assert all(i["guidance"] is None for i in released["items"])
 
-    # SOAP grade: save a draft, then publish it
+    # Signing off publishes the rubric score to the student's My Grades page
+    on_sign_off = next(g for g in student.get("/grades/student").json() if g["assignment_id"] == aid)
+    assert on_sign_off["earned_points"] == 7 and on_sign_off["possible_points"] == 8
+    assert on_sign_off["course"] == "NURS 3310"
+
+    # SOAP grade: editing the grade returns it to draft, then publish it again
     grade = instructor.put(f"/grades/assignments/{aid}", json={
         "items": [
             {"criterion_key": "soap-1", "label": "Subjective", "possible_points": 10, "earned_points": 9},
