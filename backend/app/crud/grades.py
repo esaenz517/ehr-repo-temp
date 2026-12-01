@@ -13,6 +13,7 @@ from app.models.grades import (
     AssignmentGradeItem,
 )
 
+from app.crud import rubric as rubric_crud
 from app.schemas.grades import GradeSave
 
 
@@ -69,6 +70,50 @@ def save_grade(
 
     db.commit()
     db.refresh(grade)
+
+    return grade
+
+
+def publish_rubric_grade(db: Session, row, staff_id: int):
+    """
+    Publishes the rubric score as the assignment's grade when the instructor signs off,
+    so it shows on the student's My Grades page. Leaves an existing grade alone and does
+    nothing when the case has no rubric. Does not commit (the sign-off commits it).
+    """
+    if get_grade(db, row.assignment_id) is not None:
+        return None
+
+    items = rubric_crud.list_items(db, row.case_id)
+    if not items:
+        return None
+
+    scores = rubric_crud.scores_for(db, row.assignment_id)
+    now = utc_now()
+
+    grade = AssignmentGrade(
+        assignment_id=row.assignment_id,
+        graded_by_staff_id=staff_id,
+        adjustment_points=Decimal("0"),
+        updated_at=now,
+        published_at=now,
+    )
+
+    for index, item in enumerate(items):
+        score = scores.get(item.rubric_item_id)
+        comment = (score.comment or "").strip()[:500] if score else ""
+        grade.items.append(
+            AssignmentGradeItem(
+                criterion_key=f"rubric-{item.rubric_item_id}",
+                label=item.label[:200],
+                possible_points=item.points,
+                earned_points=score.points_awarded if score else 0,
+                comment=comment or None,
+                sort_order=index,
+            )
+        )
+
+    db.add(grade)
+    db.flush()
 
     return grade
 

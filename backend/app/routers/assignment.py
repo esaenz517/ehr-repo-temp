@@ -341,6 +341,9 @@ def update_status(
                 )
             )
 
+            # Release the rubric score to the student's My Grades page.
+            grades_crud.publish_rubric_grade(db, row, login.staffid)
+
         else:
             # Returning work for rework also unpublishes its grade.
             grade = grades_crud.get_grade(db, assignment_id)
