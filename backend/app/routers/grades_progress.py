@@ -6,7 +6,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import false, func
 from sqlalchemy.orm import Session
 
+from app.crud import assignment as assignment_crud
 from app.crud import grades as grades_crud
+from app.crud import rubric as rubric_crud
 from app.crud.progress import progress_alert
 from app.database import get_db
 from app.models.assignment import Assignment
@@ -51,29 +53,102 @@ def instructor_assignment(
     return row
 
 
+
 @router.get("/student", response_model=list[GradeOut])
 def student_grades(
     db: Session = Depends(get_db),
     user=Depends(require_permission("assignment", "read")),
     login: Login = Depends(get_current_login),
 ):
-    # The signed-in account determines which grades are returned.
+    # Only return signed-off assignments belonging to the current user.
     rows = (
         db.query(Assignment, AssignmentGrade)
-        .join(
+        .outerjoin(
             AssignmentGrade,
             AssignmentGrade.assignment_id == Assignment.assignment_id,
         )
         .filter(
             Assignment.assigned_to == login.staffid,
             Assignment.encounter_status == "signed",
-            AssignmentGrade.published_at.isnot(None),
         )
-        .order_by(AssignmentGrade.published_at.desc())
         .all()
     )
 
-    return [grades_crud.grade_data(assignment, grade) for assignment, grade in rows]
+    grades = []
+
+    for assignment, grade in rows:
+        items = rubric_crud.list_items(db, assignment.case_id)
+
+        # Preserve published grades for cases without a rubric.
+        if not items:
+            if grade is not None and grade.published_at is not None:
+                grades.append(grades_crud.grade_data(assignment, grade))
+            continue
+
+        scores = rubric_crud.scores_for(db, assignment.assignment_id)
+
+        # Do not display incomplete rubric grades.
+        if any(item.rubric_item_id not in scores for item in items):
+            continue
+
+        possible = sum(item.points for item in items)
+        earned = sum(
+            scores[item.rubric_item_id].points_awarded
+            for item in items
+        )
+
+        updated_at = max(
+            scores[item.rubric_item_id].scored_at
+            for item in items
+        )
+
+        note = assignment_crud.get_note(db, assignment)
+
+        published_at = (
+            note.approved_at
+            if note is not None and note.approved_at is not None
+            else updated_at
+        )
+
+        # Return case rubric scores in the format used by My Grades.
+        grades.append(
+            dict(
+                assignment_id=assignment.assignment_id,
+                case_id=assignment.case_id,
+                course=assignment.course,
+                assignment_type=assignment.assignment_type,
+                items=[
+                    dict(
+                        criterion_key=f"rubric-{item.rubric_item_id}",
+                        label=item.label,
+                        possible_points=float(item.points),
+                        earned_points=float(
+                            scores[item.rubric_item_id].points_awarded
+                        ),
+                        comment=scores[item.rubric_item_id].comment,
+                    )
+                    for item in items
+                ],
+                earned_points=float(earned),
+                possible_points=float(possible),
+                adjustment_points=0.0,
+                adjustment_reason=None,
+                final_points=float(earned),
+                percentage=(
+                    round(earned / possible * 100, 2)
+                    if possible else 0
+                ),
+                updated_at=updated_at,
+                published_at=published_at,
+            )
+        )
+
+    return sorted(
+        grades,
+        key=lambda grade: grade["published_at"],
+        reverse=True,
+    )
+
 
 
 @router.get("/instructor", response_model=list[GradeOut])
