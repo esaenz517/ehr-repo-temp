@@ -1,8 +1,8 @@
 """
 A case from start to finish: the instructor writes a case with a rubric and
 assigns it to an enrolled student; the student starts it, writes and submits a
-SOAP note; the instructor gives feedback, scores the rubric, signs it off, and
-publishes a grade the student can see.
+SOAP note; the instructor gives feedback, scores the rubric, and signs it off.
+The student can then see the released rubric grade in My Grades.
 """
 
 import pytest
@@ -90,7 +90,7 @@ def test_students_cannot_assign_cases(student, case):
     assert response.status_code == 403
 
 
-def test_full_workflow(instructor, pharmacy, student, assignment, case):
+def test_full_workflow(instructor, pharmacy, student, assignment, case, ana):
     aid = assignment["assignment_id"]
 
     # The student sees it in their list
@@ -165,6 +165,13 @@ def test_full_workflow(instructor, pharmacy, student, assignment, case):
     ]}).json()
     assert scored["points_awarded"] == 7 and scored["total_points"] == 8
 
+    # Saved rubric scores must remain hidden until sign-off.
+    response = student.get("/grades/student")
+    assert response.status_code == 200, response.text
+    assert not any(
+        g["assignment_id"] == aid for g in response.json()
+    )
+
     # Only sign-off or send-back are valid instructor decisions
     assert instructor.patch(f"/assignments/{aid}/status", json={"encounter_status": "not_started"}).status_code == 422
 
@@ -178,6 +185,48 @@ def test_full_workflow(instructor, pharmacy, student, assignment, case):
     assert released["released"] is True and released["points_awarded"] == 7
     assert all(i["guidance"] is None for i in released["items"])
 
+
+    # My Grades must use the scores from the assigned case's rubric.
+    response = student.get("/grades/student")
+    assert response.status_code == 200, response.text
+
+    rubric_grade = next(
+        g for g in response.json()
+        if g["assignment_id"] == aid
+    )
+
+    assert rubric_grade["case_id"] == case["case_id"]
+    assert rubric_grade["course"] == "NURS 3310"
+    assert rubric_grade["assignment_type"] == "graded"
+    assert rubric_grade["earned_points"] == 7
+    assert rubric_grade["possible_points"] == 8
+    assert rubric_grade["final_points"] == 7
+    assert rubric_grade["percentage"] == 87.5
+    assert rubric_grade["published_at"] is not None
+    assert len(rubric_grade["items"]) == 2
+
+    criterion = next(
+        item for item in rubric_grade["items"]
+        if item["label"] == "Asks about caffeine"
+    )
+
+    assert criterion["earned_points"] == 2
+    assert criterion["possible_points"] == 3
+    assert criterion["comment"] == "Briefly"
+    assert all(
+        "guidance" not in item
+        for item in rubric_grade["items"]
+    )
+
+    # Another student must not receive this assignment's grade.
+    other_grades = ana.get("/grades/student")
+    assert other_grades.status_code == 200
+    assert not any(
+        g["assignment_id"] == aid
+        for g in other_grades.json()
+    )
+
+
     # SOAP grade: save a draft, then publish it
     grade = instructor.put(f"/grades/assignments/{aid}", json={
         "items": [
@@ -186,13 +235,33 @@ def test_full_workflow(instructor, pharmacy, student, assignment, case):
         ],
         "adjustment_points": 0,
     })
-    assert grade.status_code == 200, grade.text
-    assert not any(g["assignment_id"] == aid for g in student.get("/grades/student").json())
 
-    assert instructor.post(f"/grades/assignments/{aid}/publish").status_code == 200
-    published = next(g for g in student.get("/grades/student").json() if g["assignment_id"] == aid)
-    assert published["course"] == "NURS 3310"
-    assert published["earned_points"] == 19
+    assert grade.status_code == 200, grade.text
+    assert grade.json()["published_at"] is None
+
+    # Saving a separate grade must not hide the released case rubric.
+    visible = next(
+        g for g in student.get("/grades/student").json()
+        if g["assignment_id"] == aid
+    )
+    assert visible == rubric_grade
+
+    # The existing manual publication endpoint still works.
+    published = instructor.post(
+        f"/grades/assignments/{aid}/publish"
+    )
+    assert published.status_code == 200, published.text
+    assert published.json()["earned_points"] == 19
+    assert published.json()["published_at"] is not None
+
+    # The case rubric takes precedence without duplicating the grade.
+    visible = [
+        g for g in student.get("/grades/student").json()
+        if g["assignment_id"] == aid
+    ]
+    assert len(visible) == 1
+    assert visible[0] == rubric_grade
+
 
     # Progress report for the instructor
     progress = instructor.get("/grades/instructor/progress").json()
@@ -227,3 +296,75 @@ def test_delete_an_assignment(instructor, student, case):
     assert student.delete(f"/assignments/{aid}").status_code == 403
     assert instructor.delete(f"/assignments/{aid}").status_code == 204
     assert instructor.delete(f"/assignments/{aid}").status_code == 404
+
+
+def test_published_grade_without_rubric(instructor, student, lookup):
+    response = instructor.post("/cases", json={
+        "patient_id": lookup.patient("MRN000006"),
+        "chief_complaint": "Headache (manual grade test)",
+        "narrative": "Test case without a rubric.",
+        "created_by_staff_id": instructor.me["staffid"],
+        "rubric_items": [],
+    })
+    assert response.status_code == 201, response.text
+    case = response.json()
+
+    response = instructor.post("/assignments", json={
+        "case_id": case["case_id"],
+        "course_id": lookup.course("NURS", "3310"),
+        "assignment_type": "graded",
+        "assigned_to": [student.me["staffid"]],
+    })
+    assert response.status_code == 201, response.text
+    aid = response.json()[0]["assignment_id"]
+
+    started = student.post(f"/assignments/{aid}/start")
+    assert started.status_code == 200
+
+    note = student.post("/clinical-notes", json={
+        "patient_id": case["patient_id"],
+        "encounter_id": started.json()["encounter_id"],
+        "content": SOAP,
+    })
+    assert note.status_code == 201, note.text
+
+    assert student.post(
+        f"/assignments/{aid}/submit"
+    ).status_code == 200
+
+    assert instructor.patch(
+        f"/assignments/{aid}/status",
+        json={"encounter_status": "signed"},
+    ).status_code == 200
+
+    draft = instructor.put(f"/grades/assignments/{aid}", json={
+        "items": [
+            {
+                "criterion_key": "manual-1",
+                "label": "Clinical assessment",
+                "possible_points": 10,
+                "earned_points": 8,
+            },
+        ],
+        "adjustment_points": 0,
+    })
+    assert draft.status_code == 200, draft.text
+
+    assert not any(
+        g["assignment_id"] == aid
+        for g in student.get("/grades/student").json()
+    )
+
+    published = instructor.post(
+        f"/grades/assignments/{aid}/publish"
+    )
+    assert published.status_code == 200, published.text
+
+    grade = next(
+        g for g in student.get("/grades/student").json()
+        if g["assignment_id"] == aid
+    )
+
+    assert grade["earned_points"] == 8
+    assert grade["possible_points"] == 10
+    assert grade["percentage"] == 80
