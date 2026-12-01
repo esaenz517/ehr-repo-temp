@@ -50,7 +50,7 @@ export function StudentGradesPage() {
         <div className="ui-page">
             <PageHeader
                 title="My Grades"
-                description="Only instructor-published grades appear here. Practice cases do not affect the points-based average."
+                description="Grades are available after instructor sign-off on case rubrics or publication of manual grades. Practice cases do not affect the points-based average."
             />
 
             {error && (
